@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+
+<html>
+<head>
+<meta charset="utf-8"/>
+<title>Study Loom</title>
+<style>
+body{font-family:Arial,sans-serif;background:#fff;padding:20px;display:flex;flex-direction:column;align-items:center}
+#chatbox{width:420px;height:520px;background:#f5f5f5;padding:14px;overflow-y:auto;border-radius:12px;margin-bottom:10px;border:1px solid #ddd;box-shadow:0 4px 8px rgba(0,0,0,0.1)}
+.user{background:#e6e6e6;color:#000;padding:10px 14px;border-radius:18px;margin:8px 0;display:inline-block;max-width:78%;float:right;clear:both;box-shadow:1px 1px 3px rgba(0,0,0,0.1)}
+.bot{background:#fff;color:#000;margin:8px 0;display:block;clear:both;padding:10px 14px;border-radius:18px;box-shadow:1px 1px 3px rgba(0,0,0,0.1);position:relative}
+#controls{margin-top:10px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+input#userInput{flex:1;padding:10px;border:1px solid #ccc;border-radius:6px}
+button{padding:10px 12px;background:#2b2b2b;color:#fff;border:none;border-radius:6px;cursor:pointer}
+button:hover{opacity:.9}
+.typing{border-right:3px solid #000;animation:blink 0.6s infinite;display:inline-block;vertical-align:middle}
+@keyframes blink{50%{border-color:transparent}}
+#voiceIndicator{width:14px;height:14px;border-radius:50%;background:red;display:inline-block;margin-left:6px;opacity:0;transition:opacity 0.2s}
+@media(max-width:480px){#chatbox{width:95%;height:60vh}input#userInput{width:60%}}
+</style>
+</head>
+<body>
+<h2>Study Loom</h2>
+<div id="chatbox" role="log" aria-live="polite"></div>
+<div id="controls">
+<input id="userInput" placeholder="Type message..." autocomplete="off"/>
+<button id="sendBtn">Send</button>
+<button id="voiceBtn">🎤 Voice</button>
+<button id="stopBtn">⏹ Stop</button>
+<button id="clearBtn">🗑 Clear</button>
+<label style="display:flex;align-items:center;"><input type="checkbox" id="autoScrollToggle" checked style="margin-right:4px;">Auto-scroll</label>
+<div id="voiceIndicator"></div>
+</div>
+<script>
+const API_KEY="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";
+let voicesList=[]; let preferredVoiceCache={hi:null,en:null}; let currentUtterance=null;
+function loadVoices(){voicesList=window.speechSynthesis.getVoices()||[];preferredVoiceCache.hi=chooseVoiceFor('hi');preferredVoiceCache.en=chooseVoiceFor('en')}
+window.speechSynthesis.onvoiceschanged=loadVoices; setTimeout(loadVoices,500);
+function chooseVoiceFor(lang){let c=voicesList.slice();let ex=c.find(v=>v.lang&&v.lang.toLowerCase().startsWith(lang==='hi'?'hi':'en')); if(ex)return ex; let p=c.find(v=>v.lang&&v.lang.toLowerCase().startsWith(lang==='hi'?'hi':'en')); if(p)return p; return c[0]||null}
+function normalizeForTTS(text){if(!text)return text; const map={'\\bkya\\b':'kyaa','\\bhai\\b':'haai','\\bhaan\\b':'haan','\\bnahin\\b':'nahi','\\btum\\b':'tum','\\bmera\\b':'mera'}; let out=text; for(const pat in map){out=out.replace(new RegExp(pat,'ig'),map[pat])} return out}
+function detectLanguage(text){if(!text)return 'en'; const hi=/[\u0900-\u097F]/; const en=/[A-Za-z]/; if(hi.test(text)&&en.test(text)) return 'en'; if(hi.test(text)) return 'hi'; return 'en'}
+function speakText(text,sampleUserInput){if(!text)return; const lang=detectLanguage(sampleUserInput||text); if(!voicesList.length){setTimeout(()=>speakText(text,sampleUserInput),200);return;} const tts=(lang==='hi')?normalizeForTTS(text):text; const utt=new SpeechSynthesisUtterance(tts); utt.lang=(lang==='hi'?'hi-IN':'en-US'); const pref=preferredVoiceCache[lang]||chooseVoiceFor(lang); if(pref)utt.voice=pref; utt.pitch=(lang==='hi')?1.05:1.0; utt.rate=(lang==='hi')?0.95:1.0; try{window.speechSynthesis.cancel()}catch(e){} currentUtterance=utt; document.getElementById('voiceIndicator').style.opacity=1; utt.onend=()=>{document.getElementById('voiceIndicator').style.opacity=0;currentUtterance=null}; window.speechSynthesis.speak(utt);}
+const chatbox=document.getElementById('chatbox'); const inputEl=document.getElementById('userInput'); const sendBtn=document.getElementById('sendBtn'); const voiceBtn=document.getElementById('voiceBtn'); const stopBtn=document.getElementById('stopBtn'); const clearBtn=document.getElementById('clearBtn'); const autoScrollToggle=document.getElementById('autoScrollToggle');
+sendBtn.addEventListener('click',sendMsg); inputEl.addEventListener('keyup',(e)=>{if(e.key==='Enter')sendMsg()});
+function startVoiceCapture(){const SR=window.SpeechRecognition||window.webkitSpeechRecognition; if(!SR){alert('Voice input not supported. Use Chrome/Edge.');return;} const rec=new SR(); rec.lang='hi-IN'; rec.interimResults=false; rec.maxAlternatives=1; rec.start(); voiceBtn.innerText='🎙️...'; rec.onresult=(ev)=>{let txt=ev.results[0][0].transcript; inputEl.value=txt; sendMsg(txt)}; rec.onerror=()=>{voiceBtn.innerText='🎤 Voice'}; rec.onend=()=>{voiceBtn.innerText='🎤 Voice'}}
+voiceBtn.addEventListener('click',startVoiceCapture);
+stopBtn.addEventListener('click',()=>{window.speechSynthesis.cancel(); currentUtterance=null; document.getElementById('voiceIndicator').style.opacity=0});
+clearBtn.addEventListener('click',()=>{chatbox.innerHTML=''});
+function appendUser(text){let d=document.createElement('div'); d.className='user'; d.textContent=text; chatbox.appendChild(d)}
+function appendBotPlaceholder(){let d=document.createElement('div'); d.className='bot'; d.innerHTML='<span class="typing"></span> typing...'; chatbox.appendChild(d); return d}
+function smartScrollToBottom(){if(autoScrollToggle.checked){chatbox.scrollTop=chatbox.scrollHeight}}
+async function generateAIResponse(message){const m=(message||'').toString().trim(); if(!m)return ''; const lower=m.toLowerCase(); const kwArr=['who made you','who created you','kisne banaya','tumhe kisne banaya']; for(const k of kwArr){if(lower.includes(k))return 'Uddhesya Raj, Class 11th student'} try{const res=await fetch('https://openrouter.ai/api/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+API_KEY},body:JSON.stringify({model:'openai/gpt-4o-mini',messages:[{role:'system',content:'Always reply in the same language as the user. Keep answers short and simple.'},{role:'user',content:m}]})}); if(!res.ok){const t=await res.text().catch(()=>null);throw new Error('API error '+res.status);} const data=await res.json(); return (data?.choices?.[0]?.message?.content)||'Sorry, I could not make an answer.'}catch(err){console.error(err);return 'Something went wrong.'}}
+async function sendMsg(forcedText){const text=(forcedText||inputEl.value).trim(); if(!text)return; appendUser(text); const placeholder=appendBotPlaceholder(); smartScrollToBottom(); const reply=await generateAIResponse(text); typeEffectToElement(reply,placeholder); inputEl.value=''; smartScrollToBottom(); speakText(reply,text);}
+function typeEffectToElement(text,el){let i=0; el.innerHTML=''; const s=document.createElement('span'); el.appendChild(s); const c=document.createElement('span'); c.className='typing'; el.appendChild(c); const iv=setInterval(()=>{if(i<text.length){s.textContent=text.substring(0,i+1); i++; smartScrollToBottom();}else{clearInterval(iv);c.remove()}},12);}
+loadVoices();
+(async function welcome(){const w='Hi! I am Study Loom — you can ask me questions'; const p=appendBotPlaceholder(); setTimeout(()=>{typeEffectToElement(w,p); speakText(w,'en');},600)})();
+</script>
+</body>
+</html>
